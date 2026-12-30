@@ -2,6 +2,7 @@ import httpx
 import pytest
 from report_fixture import workflow_payload
 
+from failmatrix import attribution, github
 from failmatrix.attribution import _fetches_refspec, attribute_failures
 from failmatrix.github import (
     Attempt,
@@ -417,6 +418,62 @@ def test_redacted_baseline_log_cannot_supply_a_fingerprint_or_excerpt():
     assert verdict.baselines[0].fingerprint is None
     assert verdict.baselines[0].excerpt is None
     assert "opaque-baseline-secret" not in str(verdict)
+
+
+def test_oversized_baseline_log_falls_back_to_its_failed_step(monkeypatch):
+    monkeypatch.setattr(github, "MAX_LOG_BYTES", 100)
+    # The test server keeps the log of job 200 and that of its step 2 by number.
+    verdict, requests = exercise(
+        jobs=[metadata(200, "failure")], logs={200: "noise\n" * 20 + LOG, 2: LOG}
+    )
+    assert verdict.verdict == "observed pre-existing failure"
+    assert verdict.baselines[0].relation == "matching_baseline_failure"
+    paths = [url.path for url in requests if url.path.endswith("/logs")]
+    assert paths == [
+        f"{ROOT}/actions/jobs/200/logs",
+        f"{ROOT}/actions/jobs/200/steps/2/logs",
+    ]
+
+
+@pytest.mark.parametrize(
+    "step",
+    [403, 404, "", "x" * 101, LOG + " TOKEN=opaque-baseline-secret"],
+    ids=["forbidden", "missing", "empty", "oversized", "redacted"],
+)
+def test_unusable_baseline_step_log_stays_inconclusive(monkeypatch, step):
+    monkeypatch.setattr(github, "MAX_LOG_BYTES", 100)
+    verdict, _ = exercise(
+        jobs=[metadata(200, "failure")], logs={200: "noise\n" * 20 + LOG, 2: step}
+    )
+    assert verdict.verdict == "inconclusive"
+    assert verdict.baselines[0].relation == "insufficient_baseline_log"
+    assert "opaque-baseline-secret" not in str(verdict)
+
+
+def test_baseline_step_logs_count_toward_the_baseline_budget(monkeypatch):
+    monkeypatch.setattr(github, "MAX_LOG_BYTES", 100)
+    monkeypatch.setattr(attribution, "BASELINE_LOG_BYTES", len(LOG))
+    oversized = "noise\n" * 20
+    verdict, _ = exercise(
+        jobs=[metadata(200, "failure")],
+        previous=[metadata(201, "failure")],
+        logs={200: oversized, 201: oversized, 2: LOG},
+    )
+    assert [ref.relation for ref in verdict.baselines] == [
+        "matching_baseline_failure",
+        "insufficient_baseline_log",
+    ]
+    assert "Baseline log byte budget exhausted." in verdict.reasons
+
+
+def test_baseline_error_in_a_passing_step_does_not_hide_the_failed_step():
+    log = (
+        "##[group]Run Checkout\n##[endgroup]\n"
+        "FAILED tests/test_probe.py::test_probe - ValueError: expected by the step\n"
+        "##[group]Run tests\n##[endgroup]\n" + LOG
+    )
+    verdict, _ = exercise(jobs=[metadata(200, "failure")], logs={200: log})
+    assert verdict.verdict == "observed pre-existing failure"
 
 
 def test_passing_and_failing_matrix_jobs_do_not_imply_flaky_reruns():

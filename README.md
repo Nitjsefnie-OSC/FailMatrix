@@ -153,7 +153,8 @@ passing baselines.
 - PR collection permits up to 300 requests including retries and shares a
   180-second network deadline with baseline reads. Job logs are capped at
   1 MiB each and 10 MiB total, with a separate 4 MiB baseline log budget.
-- A known oversized job log can fall back to a single identified failed step.
+- A known oversized job log can fall back to a single identified failed step, for
+  a baseline job too.
   Partial logs can still support a classification, but cannot establish a
   supported group. Unfamiliar tooling may produce an unknown or insufficient
   result. Counts cover only collected evidence.
