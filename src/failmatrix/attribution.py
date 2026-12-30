@@ -294,11 +294,14 @@ def attribute_failures(
         nonlocal remaining
         if remaining <= 0:
             return None, None, "Baseline log byte budget exhausted."
+        notes: list[str] = []
         try:
-            raw, status, downloaded = api.baseline_log(repository, job, remaining)
+            raw, status, downloaded = api.baseline_log(
+                repository, job, remaining, notes
+            )
         except GitHubError as error:
             remaining -= error.downloaded_log_bytes
-            return None, None, str(error)
+            return None, None, " ".join([str(error), *notes])
         remaining -= downloaded
         result = classify_job(
             replace(job, log=api.log_text(raw, status), log_status=status)
@@ -315,11 +318,10 @@ def attribute_failures(
                 )
             )
         ):
-            return (
-                None,
-                None,
-                f"Baseline log evidence is insufficient ({result.evidence_status}).",
+            reason = (
+                f"Baseline log evidence is insufficient ({result.evidence_status})."
             )
+            return None, None, " ".join([reason, *notes])
         excerpt = result.message[:600] if result.message else None
         return result.fingerprint, excerpt, None
 
