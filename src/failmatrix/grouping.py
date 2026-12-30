@@ -74,7 +74,7 @@ def _sha(value: object) -> str | None:
     return value.lower() if isinstance(value, str) and _SHA.fullmatch(value) else None
 
 
-def _classify_job(job: Job) -> Classification:
+def classify_job(job: Job) -> Classification:
     step = next(
         (
             item["name"]
@@ -177,7 +177,7 @@ def group_failures(evidence: Evidence) -> tuple[Grouping, dict[JobKey, Classific
                 key = (run_id, attempt.number, job_id)
                 if key in classifications:
                     continue
-                result = _classify_job(job)
+                result = classify_job(job)
                 classifications[key] = result
                 occurrence = Occurrence(
                     run_id=run_id,

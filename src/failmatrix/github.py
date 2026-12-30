@@ -479,12 +479,9 @@ class GitHubClient:
         return attempts
 
     def baseline_log(
-        self, repository: str, job_id: int, limit: int
-    ) -> tuple[bytes, str]:
-        raw, status = self._log(
-            f"/repos/{repository}/actions/jobs/{job_id}/logs", limit
-        )
-        return raw, status
+        self, repository: str, job: Job, limit: int
+    ) -> tuple[bytes, str, int]:
+        return self._job_log(f"/repos/{repository}", job, limit, [])
 
     def log_text(self, raw: bytes, status: str = "downloaded") -> str:
         if status == "unsupported_content" or b"\0" in raw:

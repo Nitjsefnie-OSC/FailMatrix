@@ -202,7 +202,10 @@ def test_chunked_log_at_byte_limit(monkeypatch, ending, status, text):
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         reader = GitHubClient(client)
-        raw, actual = reader.baseline_log("org/repo", 20, 5)
+        raw, actual, downloaded = reader.baseline_log(
+            "org/repo", github.Job({"id": 20}), 5
+        )
+        assert downloaded == 5
         assert raw == b"ok\nxy"
         assert actual == status
         assert reader.log_text(raw, actual) == text
@@ -220,7 +223,8 @@ def test_declared_log_size_needs_no_lookahead(size, status):
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         reader = GitHubClient(client)
-        assert reader.baseline_log("org/repo", 20, 5) == (b"abcde", status)
+        result = reader.baseline_log("org/repo", github.Job({"id": 20}), 5)
+        assert result == (b"abcde", status, 5)
 
 
 def test_redirect_strips_credentials_and_enforces_log_budgets(monkeypatch):
