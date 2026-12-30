@@ -139,6 +139,8 @@ def exercise(
             value = logs[int(path.split("/")[-2])]
             if isinstance(value, int):
                 return httpx.Response(value, text="private payload")
+            if isinstance(value, list):
+                return httpx.Response(200, content=iter(value))
             return httpx.Response(200, content=value.encode())
         pytest.fail(f"Unexpected request: {path}")
 
@@ -448,6 +450,17 @@ def test_unusable_baseline_step_log_stays_inconclusive(monkeypatch, step):
     assert verdict.verdict == "inconclusive"
     assert verdict.baselines[0].relation == "insufficient_baseline_log"
     assert "opaque-baseline-secret" not in str(verdict)
+
+
+def test_failed_baseline_step_download_is_named_in_the_reasons(monkeypatch):
+    monkeypatch.setattr(github, "MAX_LOG_BYTES", 100)
+    monkeypatch.setattr(github.time, "sleep", lambda _: None)
+    # Sent in chunks, so the size is known only once the cap is reached.
+    verdict, _ = exercise(
+        jobs=[metadata(200, "failure")], logs={200: [b"noise\n"] * 20, 2: 503}
+    )
+    assert verdict.baselines[0].relation == "insufficient_baseline_log"
+    assert any("Job 200 failed-step log" in reason for reason in verdict.reasons)
 
 
 def test_baseline_step_logs_count_toward_the_baseline_budget(monkeypatch):
